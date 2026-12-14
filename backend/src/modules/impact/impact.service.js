@@ -1,6 +1,28 @@
 import { db } from '../../db/database.js';
 
 const round = (n) => Math.round((n ?? 0) * 10) / 10;
+const CO2_KG_PER_FOOD_KG = 2.5;
+
+function weeklyImpact(user) {
+  const column = user?.role === 'PROVIDER' ? 'seller_id' : 'buyer_id';
+  const rows = db.prepare(`
+    SELECT date(completed_at, 'weekday 0', '-6 days') AS weekStart, SUM(kg) AS kg
+    FROM orders
+    WHERE status = 'COMPLETED' AND completed_at IS NOT NULL ${user ? `AND ${column} = ?` : ''}
+    GROUP BY date(completed_at, 'weekday 0', '-6 days')
+  `).all(...(user ? [user.id] : []));
+  const totals = new Map(rows.map((row) => [row.weekStart, Number(row.kg) || 0]));
+  const monday = new Date();
+  monday.setUTCHours(0, 0, 0, 0);
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+  return Array.from({ length: 8 }, (_, index) => {
+    const start = new Date(monday);
+    start.setUTCDate(start.getUTCDate() - (7 - index) * 7);
+    const weekStart = start.toISOString().slice(0, 10);
+    const foodSavedKg = round(totals.get(weekStart));
+    return { weekStart, foodSavedKg, co2AvoidedKg: round(foodSavedKg * CO2_KG_PER_FOOD_KG) };
+  });
+}
 
 /**
  * Aggregates for the whole platform, or for one provider / community account.
@@ -33,5 +55,6 @@ export function impact(user) {
       totalListings: listed.n, openListings: listed.open ?? 0,
     });
   }
+  result.weekly = weeklyImpact(user);
   return result;
 }
