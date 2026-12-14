@@ -95,6 +95,23 @@ npm run build
 npm start         # http://localhost:4000
 ```
 
+## 5. Deploy to Vercel
+
+The Vercel config deploys the Vite frontend as static files and routes `/api/*` to Express functions. Vercel's filesystem is temporary, so production uses a managed Postgres database (Neon); local development continues to use SQLite when `DATABASE_URL` is unset. The Postgres schema is created automatically when the API first starts.
+
+1. Create a Neon Postgres database and use its **pooled** connection URL.
+2. Import this GitHub repository into Vercel with the repository root as the project root. Vercel reads `vercel.json` for the build and routing setup.
+3. Add these environment variables in the Vercel project settings for Production and Preview:
+
+   - `DATABASE_URL`: the pooled Neon connection URL
+   - `JWT_SECRET`: a long random secret (generate with `openssl rand -hex 32`)
+   - `DEMO_MODE`: `false`
+   - `NOTIFICATIONS`: `off` (until email/WhatsApp credentials are configured)
+
+4. Deploy, then register a provider and a community account. Production does not seed demo users.
+
+Do not point Vercel at a local SQLite file: serverless function storage is read-only except for temporary `/tmp` scratch space, and function instances do not share that scratch data. See [Vercel function filesystem limits](https://vercel.com/docs/functions/runtimes#file-system-support) and [Neon on Vercel](https://vercel.com/marketplace/neon).
+
 Other commands: `npm test` (API tests), `npm run seed` (**erases all data** and reloads the demo).
 
 Demo listings expire a few hours after seeding. Run `npm run seed` before a presentation.
@@ -105,7 +122,7 @@ Optional environment variables: `PORT` (the dev proxy expects 4000), `DB_FILE`, 
 
 Node may print "SQLite is an experimental feature". The warning is harmless.
 
-## 5. Map and notifications
+## 6. Map and notifications
 
 **Map:** choose **Map** on the Browse screen. Green pins are providers; tap one to claim or buy. Household pins are blurred to about 1 km until you order. **Directions** (after ordering) opens Google Maps. Map tiles come from OpenStreetMap and need internet.
 
@@ -120,7 +137,7 @@ cp backend/.env.example backend/.env    # then fill it in, and restart npm run d
 - Demo accounts have fake addresses and numbers, so set `NOTIFY_OVERRIDE_EMAIL` / `NOTIFY_OVERRIDE_PHONE` to receive their messages yourself.
 - Failures are logged in the terminal and never block an order.
 
-## Limits of this MVP
+## 7. Limits of this MVP
 Before real use it needs:
 - Demo mode off (`DEMO_MODE=false` or `NODE_ENV=production`), with a fresh database so the demo accounts don't exist.
 - An admin flow to verify organisations. New accounts stay "Unverified" but can still list and claim.

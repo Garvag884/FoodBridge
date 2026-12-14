@@ -36,7 +36,7 @@ const order = (token, listingId, quantity, extra = {}) =>
   call('POST', '/orders', { token, body: { listingId, quantity, action: 'CLAIM', ...extra } });
 
 before(async () => {
-  reseed();
+  await reseed();
   server = createApp().listen(0);
   base = `http://localhost:${server.address().port}/api`;
   [seller, ngo, student] = await Promise.all(['restaurant', 'ngo', 'individual'].map(demo));

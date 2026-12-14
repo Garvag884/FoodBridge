@@ -28,7 +28,7 @@ function options(query) {
 }
 
 export const impactRoutes = Router()
-  .get('/platform', (req, res) => res.json({ impact: impact(undefined, options(req.query)) }))
-  .get('/me', requireAuth, (req, res) => res.json({ impact: impact(req.user, options(req.query)) }))
-  .get('/goal', requireAuth, (req, res) => res.json({ goal: monthlyGoal(req.user) }))
-  .put('/goal', requireAuth, (req, res) => res.json({ goal: setMonthlyGoal(req.user, req.body) }));
+  .get('/platform', async (req, res) => res.json({ impact: await impact(undefined, options(req.query)) }))
+  .get('/me', requireAuth, async (req, res) => res.json({ impact: await impact(req.user, options(req.query)) }))
+  .get('/goal', requireAuth, async (req, res) => res.json({ goal: await monthlyGoal(req.user) }))
+  .put('/goal', requireAuth, async (req, res) => res.json({ goal: await setMonthlyGoal(req.user, req.body) }));

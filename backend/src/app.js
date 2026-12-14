@@ -15,7 +15,7 @@ export function createApp() {
   app.use(express.json({ limit: '50kb' }));
   app.use((req, _res, next) => { req.body ??= {}; next(); });
 
-  app.use('/api', (_req, _res, next) => { expireStale(); next(); });
+  app.use('/api', async (_req, _res, next) => { await expireStale(); next(); });
   app.use('/api/auth', authRoutes);
   app.use('/api/listings', listingRoutes);
   app.use('/api/orders', orderRoutes);
@@ -25,7 +25,7 @@ export function createApp() {
   // In production the API also serves the built React app.
   if (fs.existsSync(env.frontendDist)) {
     app.use(express.static(env.frontendDist));
-    app.get('*', (_req, res) => res.sendFile(path.join(env.frontendDist, 'index.html')));
+    app.get('/{*splat}', (_req, res) => res.sendFile(path.join(env.frontendDist, 'index.html')));
   }
 
   app.use(errorHandler);

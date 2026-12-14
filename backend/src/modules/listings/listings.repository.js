@@ -25,8 +25,8 @@ export function findAvailable(f) {
 const COLUMNS = ['title', 'description', 'category', 'food_kind', 'is_veg', 'allergens', 'mode', 'price', 'unit',
   'kg_per_unit', 'meals_per_unit', 'quantity_total', 'quantity_available', 'prepared_at', 'expires_at'];
 
-export function insert(providerId, data) {
-  const { lastInsertRowid } = db
+export async function insert(providerId, data) {
+  const { lastInsertRowid } = await db
     .prepare(`INSERT INTO listings (provider_id, created_at, ${COLUMNS.join(', ')})
               VALUES (?, ?, ${COLUMNS.map(() => '?').join(', ')})`)
     .run(providerId, new Date().toISOString(), ...COLUMNS.map((c) => data[c]));

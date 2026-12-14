@@ -25,7 +25,7 @@ const session = (user) => ({
   user: publicUser(user),
 });
 
-export function register(body) {
+export async function register(body) {
   const role = oneOf(body.role, Object.values(ROLES), 'role');
   const email = text(body.email, 'Email').toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw badRequest('Enter a valid email address');
@@ -47,22 +47,22 @@ export function register(body) {
     lng: coord(body.lng, 'Longitude', 180),
     verified: false, // verification is granted by the platform, never self-declared
   };
-  if (findByEmail(email)) throw conflict('An account with this email already exists');
-  return session(insertUser({ ...user, passwordHash: bcrypt.hashSync(password, 10) }));
+  if (await findByEmail(email)) throw conflict('An account with this email already exists');
+  return session(await insertUser({ ...user, passwordHash: bcrypt.hashSync(password, 10) }));
 }
 
-export function login(body) {
-  const user = findByEmail(text(body.email, 'Email').toLowerCase());
+export async function login(body) {
+  const user = await findByEmail(text(body.email, 'Email').toLowerCase());
   if (!user || !bcrypt.compareSync(String(body.password ?? ''), user.password_hash)) {
     throw unauthorized('Incorrect email or password');
   }
   return session(user);
 }
 
-export function demoLogin(body) {
+export async function demoLogin(body) {
   if (!env.demoMode) throw forbidden('Demo login is disabled');
   const email = DEMO_ACCOUNTS[oneOf(body.account, Object.keys(DEMO_ACCOUNTS), 'account')];
-  const user = findByEmail(email);
+  const user = await findByEmail(email);
   if (!user) throw notFound('Demo data is missing. Run: npm run seed');
   return session(user);
 }

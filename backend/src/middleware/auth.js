@@ -4,12 +4,12 @@ import { findById } from '../modules/auth/auth.repository.js';
 import { forbidden, unauthorized } from '../utils/errors.js';
 
 /** Verifies the Bearer token and loads the current user from the database. */
-export function requireAuth(req, _res, next) {
+export async function requireAuth(req, _res, next) {
   const token = req.headers.authorization?.replace(/^Bearer /, '');
   if (!token) return next(unauthorized());
   try {
     const { sub } = jwt.verify(token, env.jwtSecret, { algorithms: ['HS256'] });
-    req.user = findById(Number(sub));
+    req.user = await findById(Number(sub));
   } catch {
     return next(unauthorized('Session expired, please sign in again'));
   }

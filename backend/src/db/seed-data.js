@@ -26,40 +26,43 @@ const LISTINGS = [
   ['household', 'Packaged biscuits and noodles', 'OTHER', 'PACKAGED', 1, 'DONATE', 0, 'packs', 0.15, 1, 30, 240, 1440, 'Sealed and within date.', 'Wheat, soy'],
 ];
 
-function load() {
-  db.exec('DELETE FROM orders; DELETE FROM listings; DELETE FROM users;');
+async function load() {
+  await db.exec('DELETE FROM orders; DELETE FROM listings; DELETE FROM users;');
   const passwordHash = bcrypt.hashSync('demo1234', 10);
   const users = {};
-  Object.entries(USERS).forEach(([key, [role, subtype, orgName, contactName, area, lat, lng, verified]], i) => {
-    users[key] = insertUser({
+  for (const [i, [key, [role, subtype, orgName, contactName, area, lat, lng, verified]]] of Object.entries(USERS).entries()) {
+    users[key] = await insertUser({
       role, subtype, orgName, contactName, area, lat, lng, verified, passwordHash,
       email: DEMO_ACCOUNTS[key], phone: `+91 00000 0000${i}`, address: `Demo address, ${area}, Bengaluru`,
     });
-  });
+  }
   const at = (hours) => new Date(Date.now() + hours * 3600_000).toISOString();
-  return { users, ids: LISTINGS.map(([owner, title, category, food_kind, is_veg, mode, price, unit, kg, meals, qty, ago, left, description, allergens]) =>
-    listings.insert(users[owner].id, {
+  const ids = [];
+  for (const [owner, title, category, food_kind, is_veg, mode, price, unit, kg, meals, qty, ago, left, description, allergens] of LISTINGS) {
+    ids.push(await listings.insert(users[owner].id, {
       title, description, category, food_kind, is_veg, allergens, mode, price, unit,
       kg_per_unit: kg, meals_per_unit: meals, quantity_total: qty, quantity_available: qty,
       prepared_at: at(-ago), expires_at: at(left),
-    })) };
+    }));
+  }
+  return { users, ids };
 }
 
-export function reseed() {
-  const { users, ids } = transaction(load);
+export async function reseed() {
+  const { users, ids } = await transaction(load);
   // Orders go through the real service so stock and statuses stay consistent.
-  const done = (listing, buyer, seller, quantity, action, price) => {
-    const order = orders.place({ listingId: ids[listing], quantity, action, expectedUnitPrice: price }, users[buyer]);
-    orders.complete(order.id, { pickupCode: order.pickupCode }, users[seller]);
+  const done = async (listing, buyer, seller, quantity, action, price) => {
+    const order = await orders.place({ listingId: ids[listing], quantity, action, expectedUnitPrice: price }, users[buyer]);
+    await orders.complete(order.id, { pickupCode: order.pickupCode }, users[seller]);
   };
-  done(0, 'ngo', 'restaurant', 15, 'CLAIM');
-  done(3, 'ngo', 'hostel', 6, 'CLAIM');
-  done(2, 'individual', 'restaurant', 2, 'BUY', 15);
-  orders.place({ listingId: ids[1], quantity: 3, action: 'BUY', expectedUnitPrice: 60 }, users.individual);
+  await done(0, 'ngo', 'restaurant', 15, 'CLAIM');
+  await done(3, 'ngo', 'hostel', 6, 'CLAIM');
+  await done(2, 'individual', 'restaurant', 2, 'BUY', 15);
+  await orders.place({ listingId: ids[1], quantity: 3, action: 'BUY', expectedUnitPrice: 60 }, users.individual);
 }
 
-export function seedIfEmpty() {
-  if (db.prepare('SELECT COUNT(*) AS n FROM users').get().n > 0) return false;
-  reseed();
+export async function seedIfEmpty() {
+  if ((await db.prepare('SELECT COUNT(*) AS n FROM users').get()).n > 0) return false;
+  await reseed();
   return true;
 }

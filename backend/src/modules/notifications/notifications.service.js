@@ -11,7 +11,7 @@ const load = (orderId) => db.prepare(`
   JOIN listings l ON l.id = o.listing_id
   JOIN users s ON s.id = o.seller_id
   JOIN users b ON b.id = o.buyer_id
-  WHERE o.id = ?`).get(orderId);
+    WHERE o.id = ?`).get(orderId);
 
 /**
  * Sends the messages for an order event. Never throws and is not awaited by the
@@ -20,7 +20,7 @@ const load = (orderId) => db.prepare(`
 export async function notify(event, orderId, actorId) {
   if (process.env.NOTIFICATIONS === 'off') return;
   try {
-    const order = load(orderId);
+    const order = await load(orderId);
     order.destination = order.seller_address.includes(order.seller_area)
       ? order.seller_address : `${order.seller_address}, ${order.seller_area}`;
     const messages = buildMessages(event, order, { actorId, appUrl: process.env.APP_URL || 'http://localhost:5173' });

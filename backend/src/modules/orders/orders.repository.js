@@ -14,8 +14,8 @@ export const findById = (id) => db.prepare(`${SELECT} WHERE o.id = ?`).get(id);
 export const findByBuyer = (id) => db.prepare(`${SELECT} WHERE o.buyer_id = ? ORDER BY o.id DESC`).all(id);
 export const findBySeller = (id) => db.prepare(`${SELECT} WHERE o.seller_id = ? ORDER BY o.id DESC`).all(id);
 
-export function insert(o) {
-  const { lastInsertRowid } = db
+export async function insert(o) {
+  const { lastInsertRowid } = await db
     .prepare(`INSERT INTO orders (listing_id, buyer_id, seller_id, type, quantity, unit_price, amount, kg, meals, pickup_code, created_at)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(o.listingId, o.buyerId, o.sellerId, o.type, o.quantity, o.unitPrice, o.amount, o.kg, o.meals,
@@ -27,7 +27,7 @@ export function insert(o) {
 export const takeStock = (listingId, quantity) =>
   db.prepare(`UPDATE listings SET quantity_available = quantity_available - ?
               WHERE id = ? AND status = 'AVAILABLE' AND quantity_available >= ? AND expires_at > ?`)
-    .run(quantity, listingId, quantity, new Date().toISOString()).changes;
+    .run(quantity, listingId, quantity, new Date().toISOString());
 
 export const returnStock = (listingId, quantity) =>
   db.prepare('UPDATE listings SET quantity_available = quantity_available + ? WHERE id = ?').run(quantity, listingId);

@@ -60,17 +60,17 @@ function parse(body) {
   };
 }
 
-function ownedListing(id, user) {
-  const row = repo.findById(id);
+async function ownedListing(id, user) {
+  const row = await repo.findById(id);
   if (!row) throw notFound('Listing not found');
   if (row.provider_id !== user.id) throw forbidden('This listing belongs to another provider');
   return row;
 }
 
-const countOrders = (id, extra = '') =>
-  db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE listing_id = ? ${extra}`).get(id).n;
+const countOrders = async (id, extra = '') =>
+  (await db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE listing_id = ? ${extra}`).get(id)).n;
 
-export function browse(query, viewer) {
+export async function browse(query, viewer) {
   const filters = {
     category: query.category ? oneOf(query.category, CATEGORIES, 'category') : undefined,
     foodKind: query.foodKind ? oneOf(query.foodKind, FOOD_KINDS, 'foodKind') : undefined,
@@ -79,55 +79,55 @@ export function browse(query, viewer) {
     veg: query.veg === 'true',
     q: query.q ? String(query.q).trim().toLowerCase() : '',
   };
-  const items = repo.findAvailable(filters).map((r) => toDto(r, viewer));
+  const items = (await repo.findAvailable(filters)).map((r) => toDto(r, viewer));
   if (query.sort === 'distance') items.sort((a, b) => (a.distanceKm ?? 1e9) - (b.distanceKm ?? 1e9));
   if (query.sort === 'price') items.sort((a, b) => a.price - b.price);
   return items;
 }
 
-export const mine = (user) => repo.findByProvider(user.id).map((r) => toDto(r, user));
+export const mine = async (user) => (await repo.findByProvider(user.id)).map((r) => toDto(r, user));
 
-export function getOne(id, viewer) {
-  const row = repo.findById(id);
+export async function getOne(id, viewer) {
+  const row = await repo.findById(id);
   if (!row) throw notFound('Listing not found');
   return toDto(row, viewer);
 }
 
-export function create(body, user) {
+export async function create(body, user) {
   const data = parse(body);
-  const id = repo.insert(user.id, { ...data, quantity_available: data.quantity_total });
+  const id = await repo.insert(user.id, { ...data, quantity_available: data.quantity_total });
   return getOne(id, user);
 }
 
-export function update(id, body, user) {
-  return transaction(() => {
-    const current = ownedListing(id, user);
+export async function update(id, body, user) {
+  return transaction(async () => {
+    const current = await ownedListing(id, user);
     if (current.status === 'COMPLETED' || current.status === 'EXPIRED') {
       throw conflict('Closed listings cannot be edited. Post a new one instead.');
     }
     const data = parse(body);
     const taken = current.quantity_total - current.quantity_available;
     if (data.quantity_total < taken) throw conflict(`${taken} ${current.unit} are already claimed`);
-    if (data.unit !== current.unit && countOrders(id) > 0) throw conflict('Unit cannot change after orders exist');
-    repo.update(id, { ...data, quantity_available: data.quantity_total - taken });
-    refreshStatus(id);
+    if (data.unit !== current.unit && await countOrders(id) > 0) throw conflict('Unit cannot change after orders exist');
+    await repo.update(id, { ...data, quantity_available: data.quantity_total - taken });
+    await refreshStatus(id);
     return getOne(id, user);
   });
 }
 
 /** Deletes an untouched listing; one with order history is withdrawn so records survive. */
 export function destroy(id, user) {
-  return transaction(() => {
-    ownedListing(id, user);
-    if (countOrders(id, "AND status = 'RESERVED'") > 0) {
+  return transaction(async () => {
+    await ownedListing(id, user);
+    if (await countOrders(id, "AND status = 'RESERVED'") > 0) {
       throw conflict('Pickups are pending. Complete them before removing this listing.');
     }
-    if (countOrders(id) === 0) {
-      repo.remove(id);
+    if (await countOrders(id) === 0) {
+      await repo.remove(id);
       return { result: 'deleted' };
     }
-    repo.withdraw(id);
-    refreshStatus(id);
+    await repo.withdraw(id);
+    await refreshStatus(id);
     return { result: 'withdrawn' };
   });
 }
