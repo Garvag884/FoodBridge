@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client.js';
-import { dateTime } from '../constants.js';
+import { dateTime, directionsUrl } from '../constants.js';
 import Notice from './Notice.jsx';
 
 /** Quantity selection and confirmation for both Buy and Claim. */
@@ -45,6 +45,7 @@ export default function CheckoutModal({ listing: l, onClose, onDone }) {
             {order.quantity} {order.unit} · {buying ? `pay ₹${order.amount} at pickup` : 'free'}<br />
             {order.pickupAddress}<br />{order.sellerName} · {order.sellerPhone}<br />Collect before {dateTime(order.pickupBy)}
           </p>
+          <a className="btn-ghost w-full" href={directionsUrl(order)} target="_blank" rel="noreferrer">Get directions ↗</a>
           <button className="btn-primary w-full" onClick={onClose}>Done</button>
         </div>
       ) : (

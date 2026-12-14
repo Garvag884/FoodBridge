@@ -8,10 +8,19 @@ import { refreshStatus } from './listings.status.js';
 
 const HOUR = 3600_000;
 
+/** Map pin. Household locations are blurred to about 1 km for everyone but the owner. */
+function mapLocation(row, viewer) {
+  if (row.lat === null || row.lng === null) return null;
+  const approximate = row.provider_subtype === 'HOUSEHOLD' && viewer.id !== row.provider_id;
+  const blur = (v) => (approximate ? Math.round(v * 100) / 100 : v);
+  return { lat: blur(row.lat), lng: blur(row.lng), approximate };
+}
+
 /** Database row -> API shape. Street address and phone are only shared after an order. */
 export const toDto = (row, viewer) => ({
   id: row.id, providerId: row.provider_id, providerName: row.org_name, providerType: row.provider_subtype,
   providerVerified: Boolean(row.verified), area: row.area, distanceKm: distanceKm(viewer, row),
+  location: mapLocation(row, viewer),
   title: row.title, description: row.description, category: row.category, foodKind: row.food_kind,
   isVeg: Boolean(row.is_veg), allergens: row.allergens, mode: row.mode, price: row.price, unit: row.unit,
   kgPerUnit: row.kg_per_unit, mealsPerUnit: row.meals_per_unit, quantityTotal: row.quantity_total,

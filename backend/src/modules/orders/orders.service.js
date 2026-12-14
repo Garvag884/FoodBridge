@@ -14,7 +14,8 @@ export const toDto = (o, viewer) => ({
   completedAt: o.completed_at, pickupBy: o.expires_at,
   sellerName: o.seller_name, buyerName: o.buyer_name,
   ...(viewer.id === o.buyer_id
-    ? { pickupCode: o.pickup_code, pickupAddress: o.seller_address, sellerPhone: o.seller_phone }
+    ? { pickupCode: o.pickup_code, pickupAddress: o.seller_address, sellerPhone: o.seller_phone,
+        pickupArea: o.seller_area, pickupLat: o.seller_lat, pickupLng: o.seller_lng }
     : { buyerPhone: o.buyer_phone }),
 });
 

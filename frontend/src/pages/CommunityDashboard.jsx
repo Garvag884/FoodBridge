@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
 import CheckoutModal from '../components/CheckoutModal.jsx';
 import ImpactTracker from '../components/ImpactTracker.jsx';
 import ListingCard from '../components/ListingCard.jsx';
+import MapView from '../components/MapView.jsx';
 import Notice from '../components/Notice.jsx';
 import OrderList from '../components/OrderList.jsx';
 import { CATEGORIES, FOOD_KINDS } from '../constants.js';
@@ -14,6 +16,8 @@ export default function CommunityDashboard() {
   const { tab } = useParams();
   const [filters, setFilters] = useState(EMPTY);
   const [selected, setSelected] = useState(null);
+  const [view, setView] = useState('list');
+  const { user } = useAuth();
   const query = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
   const listings = useData(`/listings?${query}`, 'listings');
   const orders = useData('/orders/mine', 'orders');
@@ -60,8 +64,15 @@ export default function CommunityDashboard() {
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={filters.veg} onChange={(e) => set({ veg: e.target.checked })} /> Veg only</label>
           </div>
 
+          <div className="flex gap-2" role="group" aria-label="View">
+            {[['list', 'List'], ['map', 'Map']].map(([key, label]) => (
+              <button key={key} aria-pressed={view === key} onClick={() => setView(key)} className={view === key ? 'btn-primary' : 'btn-ghost'}>{label}</button>
+            ))}
+          </div>
+          {view === 'map' && <MapView listings={listings.items ?? []} user={user} onSelect={setSelected} />}
+
           {!listings.items && !listings.error && <p className="text-stone-500">Loading listings…</p>}
-          {sections.map(([key, meta, items]) => (
+          {view === 'list' && sections.map(([key, meta, items]) => (
             <section key={key} className="space-y-3">
               <div>
                 <h2 className="text-xl font-bold">{meta.label} <span className="text-base font-normal text-stone-400">({items.length})</span></h2>

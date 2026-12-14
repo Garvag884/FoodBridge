@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api/client.js';
-import { dateTime } from '../constants.js';
+import { dateTime, directionsUrl } from '../constants.js';
 import Notice from './Notice.jsx';
 
 const STATUS = {
@@ -42,6 +42,9 @@ function OrderRow({ order: o, role, onChange }) {
             <p className="text-sm">
               Code <strong className="text-lg tracking-widest text-emerald-800">{o.pickupCode}</strong> · {o.pickupAddress} · before {dateTime(o.pickupBy)}
             </p>
+          )}
+          {!isSeller && (
+            <a className="btn-ghost" href={directionsUrl(o)} target="_blank" rel="noreferrer">Directions ↗</a>
           )}
           <button className="btn-ghost ml-auto" onClick={() => window.confirm('Cancel this order?') && act('cancel')}>Cancel order</button>
         </div>

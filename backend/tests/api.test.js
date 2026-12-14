@@ -8,6 +8,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'foodbridge-'));
 process.env.DB_FILE = path.join(dir, 'test.db');
 process.env.JWT_SECRET = 'test-secret';
 process.env.DEMO_MODE = 'true';
+process.env.NOTIFICATIONS = 'off'; // never send real messages from tests
 
 const { createApp } = await import('../src/app.js');
 const { reseed } = await import('../src/db/seed-data.js');
@@ -118,4 +119,26 @@ test('listing validation, filtering and ownership', async () => {
   const listing = await create();
   assert.equal((await call('DELETE', `/listings/${listing.id}`, { token: hostel })).status, 403);
   assert.equal((await call('DELETE', `/listings/${listing.id}`, { token: seller })).body.result, 'deleted');
+});
+
+test('household pins are blurred; exact location only comes with an order', async () => {
+  const all = (await call('GET', '/listings', { token: ngo })).body.listings;
+  const home = all.find((l) => l.providerType === 'HOUSEHOLD');
+  assert.equal(home.location.approximate, true);
+  assert.equal(home.location.lat, Math.round(home.location.lat * 100) / 100);
+  const placed = (await order(ngo, home.id, 1)).body.order;
+  assert.equal(placed.pickupLat, 12.925);
+});
+
+test('messages: pickup code reaches the buyer only; canceller is not messaged', async () => {
+  const { buildMessages } = await import('../src/modules/notifications/notifications.messages.js');
+  const row = {
+    quantity: 2, unit: 'kg', title: 'Rice', type: 'CLAIM', amount: 0, pickup_code: '482913', buyer_id: 7, seller_id: 3,
+    buyer_name: 'B', seller_name: 'S', buyer_phone: '1', seller_phone: '2', seller_address: 'A',
+    destination: 'A, Domlur', expires_at: hoursFromNow(2),
+  };
+  const placed = buildMessages('placed', row, { appUrl: 'http://x' });
+  assert.ok(placed.find((m) => m.to === 'buyer').text.includes('482913'));
+  assert.ok(!placed.find((m) => m.to === 'seller').text.includes('482913'));
+  assert.deepEqual(buildMessages('cancelled', row, { actorId: 7, appUrl: 'http://x' }).map((m) => m.to), ['seller']);
 });

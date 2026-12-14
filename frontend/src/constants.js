@@ -27,3 +27,15 @@ export const timeLeft = (iso) => {
   if (mins < 48 * 60) return `${Math.round(mins / 60)} h left`;
   return `${Math.round(mins / 1440)} days left`;
 };
+
+/**
+ * Google Maps directions for an order. Uses the exact pin if the provider saved
+ * one; if the pin is only the area's centre point, the written address is better.
+ */
+export const directionsUrl = (o) => {
+  const centre = AREAS[o.pickupArea];
+  const exact = o.pickupLat !== null && !(centre && centre[0] === o.pickupLat && centre[1] === o.pickupLng);
+  const written = o.pickupAddress.includes(o.pickupArea) ? o.pickupAddress : `${o.pickupAddress}, ${o.pickupArea}`;
+  const destination = exact ? `${o.pickupLat},${o.pickupLng}` : written;
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`;
+};

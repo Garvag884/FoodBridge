@@ -105,6 +105,21 @@ Optional environment variables: `PORT` (the dev proxy expects 4000), `DB_FILE`, 
 
 Node may print "SQLite is an experimental feature". The warning is harmless.
 
+## 5. Map and notifications
+
+**Map:** choose **Map** on the Browse screen. Green pins are providers; tap one to claim or buy. Household pins are blurred to about 1 km until you order. **Directions** (after ordering) opens Google Maps. Map tiles come from OpenStreetMap and need internet.
+
+**Notifications** go out on a new claim or order, a completed pickup and a cancellation. They are off until configured:
+
+```bash
+cp backend/.env.example backend/.env    # then fill it in, and restart npm run dev
+```
+
+- **Email:** any SMTP account. For Gmail use an App password, not your normal password.
+- **WhatsApp:** Twilio Sandbox, for testing only. Each recipient first sends `join <your code>` to the sandbox number. Free-form messages reach them for 24 h after their last message to it.
+- Demo accounts have fake addresses and numbers, so set `NOTIFY_OVERRIDE_EMAIL` / `NOTIFY_OVERRIDE_PHONE` to receive their messages yourself.
+- Failures are logged in the terminal and never block an order.
+
 ## Limits of this MVP
 Before real use it needs:
 - Demo mode off (`DEMO_MODE=false` or `NODE_ENV=production`), with a fresh database so the demo accounts don't exist.

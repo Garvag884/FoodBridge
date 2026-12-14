@@ -3,6 +3,7 @@ import { db } from '../../db/database.js';
 const SELECT = `
   SELECT o.*, l.title, l.unit, l.category, l.expires_at,
          s.org_name AS seller_name, s.address AS seller_address, s.phone AS seller_phone,
+         s.area AS seller_area, s.lat AS seller_lat, s.lng AS seller_lng,
          b.org_name AS buyer_name, b.phone AS buyer_phone
   FROM orders o
   JOIN listings l ON l.id = o.listing_id

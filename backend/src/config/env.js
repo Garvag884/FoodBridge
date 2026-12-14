@@ -6,6 +6,10 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const dataDir = path.join(root, 'data');
 
+// Optional settings file (backend/.env). Variables already set in the shell win.
+const envFile = path.join(root, '.env');
+if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
+
 /** Use JWT_SECRET if set; otherwise generate one once and keep it in data/. */
 function jwtSecret() {
   if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
