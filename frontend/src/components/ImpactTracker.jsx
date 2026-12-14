@@ -46,14 +46,12 @@ function ImpactChart({ series, period, setPeriod, from, setFrom, to, setTo }) {
       </div>
       <div className="mt-3 flex gap-4 text-xs" aria-hidden="true">
         <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-emerald-300" />Food saved</span>
-        <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-amber-300" />CO₂e avoided</span>
       </div>
       {!series.length ? <p className="py-6 text-center text-sm text-emerald-100">No completed pickups in this date range.</p> : (
         <div className="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-8" role="img" aria-label={`${period === 'week' ? 'Weekly' : 'Monthly'} completed pickup impact. ${series.map((point) => `${dateLabel(point.bucketStart, period)}: ${point.foodSavedKg} kilograms food saved and ${point.co2AvoidedKg} kilograms CO₂e estimated avoided`).join('. ')}.`}>
           {series.map((point) => <div key={point.bucketStart} className="min-w-0 text-center" title={`${dateLabel(point.bucketStart, period)}: ${point.foodSavedKg} kg food; ${point.co2AvoidedKg} kg CO₂e`}>
             <div className="flex h-24 items-end justify-center gap-1" aria-hidden="true">
               <div className="w-3 rounded-t bg-emerald-300" style={{ height: `${maxFood ? Math.max(point.foodSavedKg ? 5 : 0, point.foodSavedKg / maxFood * 100) : 0}%` }} />
-              <div className="w-3 rounded-t bg-amber-300" style={{ height: `${maxCo2 ? Math.max(point.co2AvoidedKg ? 5 : 0, point.co2AvoidedKg / maxCo2 * 100) : 0}%` }} />
             </div>
             <div className="mt-1 truncate text-[11px] text-emerald-100">{dateLabel(point.bucketStart, period)}</div>
             <div className="mt-1 text-[10px] leading-tight text-emerald-100">{point.foodSavedKg} kg<br />{point.co2AvoidedKg} kg CO₂e</div>
