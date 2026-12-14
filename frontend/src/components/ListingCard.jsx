@@ -7,6 +7,8 @@ const STATUS = {
 
 export default function ListingCard({ listing: l, showStatus, children }) {
   const category = CATEGORIES[l.category];
+  const hoursLeft = (Date.parse(l.expiresAt) - Date.now()) / 3_600_000;
+  const freshness = hoursLeft <= 0 ? 'Expired' : hoursLeft <= 24 ? `Use soon · ${timeLeft(l.expiresAt)}` : null;
   return (
     <article className="flex flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white">
       <div className={`h-1.5 ${category.bar}`} />
@@ -16,6 +18,7 @@ export default function ListingCard({ listing: l, showStatus, children }) {
           <span className="chip bg-stone-100 text-stone-600">{FOOD_KINDS[l.foodKind]}</span>
           <span className={`chip ${l.isVeg ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'}`}>{l.isVeg ? 'Veg' : 'Non-veg'}</span>
           {showStatus && <span className={`chip ml-auto ${STATUS[l.status]}`}>{l.status}</span>}
+          {freshness && <span className={`chip ${hoursLeft <= 0 ? 'bg-red-100 text-red-800' : 'bg-orange-100 text-orange-900'}`} role={hoursLeft <= 24 ? 'status' : undefined}>{freshness}</span>}
         </div>
         <div className="flex items-start justify-between gap-3">
           <h3 className="font-bold leading-snug">{l.title}</h3>

@@ -1,27 +1,35 @@
 import { db } from '../../db/database.js';
+import { number } from '../../utils/validate.js';
 
 const round = (n) => Math.round((n ?? 0) * 10) / 10;
-const CO2_KG_PER_FOOD_KG = 2.5;
+// EPA WARM v16 source reduction factor for mixed food waste: 3.66 MTCO2e/short ton.
+// Converted to kg/kg (3,660 / 907.18474) and rounded. This is a US weighted benchmark.
+const CO2E_KG_PER_FOOD_KG = 4.03;
 
-function weeklyImpact(user) {
+function impactSeries(user, period, from, to) {
   const column = user?.role === 'PROVIDER' ? 'seller_id' : 'buyer_id';
+  const bucket = period === 'month' ? "strftime('%Y-%m-01', completed_at)" : "date(completed_at, 'weekday 0', '-6 days')";
   const rows = db.prepare(`
-    SELECT date(completed_at, 'weekday 0', '-6 days') AS weekStart, SUM(kg) AS kg
+    SELECT ${bucket} AS bucketStart, SUM(kg) AS kg
     FROM orders
-    WHERE status = 'COMPLETED' AND completed_at IS NOT NULL ${user ? `AND ${column} = ?` : ''}
-    GROUP BY date(completed_at, 'weekday 0', '-6 days')
-  `).all(...(user ? [user.id] : []));
-  const totals = new Map(rows.map((row) => [row.weekStart, Number(row.kg) || 0]));
-  const monday = new Date();
-  monday.setUTCHours(0, 0, 0, 0);
-  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
-  return Array.from({ length: 8 }, (_, index) => {
-    const start = new Date(monday);
-    start.setUTCDate(start.getUTCDate() - (7 - index) * 7);
-    const weekStart = start.toISOString().slice(0, 10);
-    const foodSavedKg = round(totals.get(weekStart));
-    return { weekStart, foodSavedKg, co2AvoidedKg: round(foodSavedKg * CO2_KG_PER_FOOD_KG) };
-  });
+    WHERE status = 'COMPLETED' AND completed_at IS NOT NULL AND date(completed_at) >= ? AND date(completed_at) <= ? ${user ? `AND ${column} = ?` : ''}
+    GROUP BY ${bucket}
+  `).all(from, to, ...(user ? [user.id] : []));
+  const totals = new Map(rows.map((row) => [row.bucketStart, Number(row.kg) || 0]));
+  const start = new Date(`${from}T00:00:00Z`);
+  const end = new Date(`${to}T00:00:00Z`);
+  const cursor = new Date(start);
+  if (period === 'month') cursor.setUTCDate(1);
+  else cursor.setUTCDate(cursor.getUTCDate() - ((cursor.getUTCDay() + 6) % 7));
+  const result = [];
+  while (cursor <= end) {
+    const bucketStart = cursor.toISOString().slice(0, 10);
+    const foodSavedKg = round(totals.get(bucketStart));
+    result.push({ bucketStart, foodSavedKg, co2AvoidedKg: round(foodSavedKg * CO2E_KG_PER_FOOD_KG) });
+    if (period === 'month') cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+    else cursor.setUTCDate(cursor.getUTCDate() + 7);
+  }
+  return result;
 }
 
 /**
@@ -30,7 +38,7 @@ function weeklyImpact(user) {
  *   recovered     claimed or bought (pickup pending or done)
  *   redistributed actually handed over (completed pickups)
  */
-export function impact(user) {
+export function impact(user, options = {}) {
   const column = user?.role === 'PROVIDER' ? 'seller_id' : 'buyer_id';
   const scope = user ? [user.id] : [];
   const orders = db.prepare(`
@@ -55,6 +63,35 @@ export function impact(user) {
       totalListings: listed.n, openListings: listed.open ?? 0,
     });
   }
-  result.weekly = weeklyImpact(user);
+  const period = options.period === 'month' ? 'month' : 'week';
+  const today = new Date().toISOString().slice(0, 10);
+  const defaultFrom = new Date(`${today}T00:00:00Z`);
+  if (period === 'month') defaultFrom.setUTCMonth(defaultFrom.getUTCMonth() - 5, 1);
+  else defaultFrom.setUTCDate(defaultFrom.getUTCDate() - 7 * 7);
+  const from = options.from ?? defaultFrom.toISOString().slice(0, 10);
+  const to = options.to ?? today;
+  result.series = impactSeries(user, period, from, to);
+  result.period = period;
   return result;
+}
+
+export function monthlyGoal(user) {
+  const month = new Date().toISOString().slice(0, 7);
+  const target = db.prepare('SELECT target_kg FROM impact_goals WHERE user_id = ? AND month = ?').get(user.id, month);
+  const start = `${month}-01`;
+  const endDate = new Date(`${start}T00:00:00Z`);
+  endDate.setUTCMonth(endDate.getUTCMonth() + 1);
+  const saved = db.prepare(`SELECT SUM(kg) AS kg FROM orders WHERE status = 'COMPLETED'
+    AND date(completed_at) >= ? AND date(completed_at) < ? AND ${user.role === 'PROVIDER' ? 'seller_id' : 'buyer_id'} = ?`)
+    .get(start, endDate.toISOString().slice(0, 10), user.id).kg;
+  return { month, targetKg: target?.target_kg ?? null, foodSavedKg: round(saved), progressPercent: target?.target_kg ? Math.min(100, Math.round(saved / target.target_kg * 100)) : 0 };
+}
+
+export function setMonthlyGoal(user, body) {
+  const targetKg = number(body.targetKg, 'Monthly food recovery goal (kg)', { min: 0.1, max: 100000 });
+  const month = new Date().toISOString().slice(0, 7);
+  db.prepare(`INSERT INTO impact_goals (user_id, month, target_kg, updated_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT(user_id, month) DO UPDATE SET target_kg = excluded.target_kg, updated_at = excluded.updated_at`)
+    .run(user.id, month, targetKg, new Date().toISOString());
+  return monthlyGoal(user);
 }

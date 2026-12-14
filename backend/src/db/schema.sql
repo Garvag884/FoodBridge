@@ -60,3 +60,11 @@ CREATE TABLE IF NOT EXISTS orders (
 CREATE INDEX IF NOT EXISTS idx_listings_status ON listings(status, expires_at);
 CREATE INDEX IF NOT EXISTS idx_orders_buyer ON orders(buyer_id);
 CREATE INDEX IF NOT EXISTS idx_orders_seller ON orders(seller_id);
+
+CREATE TABLE IF NOT EXISTS impact_goals (
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  month        TEXT NOT NULL,
+  target_kg    REAL NOT NULL CHECK (target_kg > 0),
+  updated_at   TEXT NOT NULL,
+  PRIMARY KEY (user_id, month)
+);

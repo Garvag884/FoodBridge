@@ -39,6 +39,7 @@ function parse(body) {
   const expires = Date.parse(expiresAt);
   if (prepared > Date.now() + 5 * 60_000) throw badRequest('Prepared / packed time cannot be in the future');
   if (expires <= Date.now()) throw badRequest('Best-before must be in the future');
+  if (expires > Date.now() + 36 * HOUR) throw badRequest('Best-before cannot be more than 36 hours away');
   if (expires <= prepared) throw badRequest('Best-before must be after the prepared time');
   if (body.safetyConfirmed !== true) throw badRequest('Confirm that the food is safe to eat');
   return {

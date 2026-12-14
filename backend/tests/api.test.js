@@ -88,6 +88,24 @@ test('pickup needs the buyer code; impact and status update', async () => {
   assert.ok(Math.abs(now.redistributedKg - before.redistributedKg - 0.6) < 0.11);
 });
 
+test('impact supports monthly ranges and persistent monthly goals', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const monthly = await call('GET', `/impact/me?period=month&from=${monthStart}&to=${today}`, { token: ngo });
+  assert.equal(monthly.status, 200);
+  assert.equal(monthly.body.impact.series.at(-1).bucketStart, monthStart);
+  assert.equal(monthly.body.impact.period, 'month');
+  assert.ok(monthly.body.impact.series.every((point) => typeof point.co2AvoidedKg === 'number'));
+  assert.equal((await call('GET', '/impact/me?from=not-a-date', { token: ngo })).status, 400);
+
+  const saved = await call('PUT', '/impact/goal', { token: ngo, body: { targetKg: 42.5 } });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.goal.targetKg, 42.5);
+  const reread = await call('GET', '/impact/goal', { token: ngo });
+  assert.equal(reread.body.goal.targetKg, 42.5);
+  assert.equal((await call('PUT', '/impact/goal', { token: ngo, body: { targetKg: 0 } })).status, 400);
+});
+
 test('buy/claim must match the listing mode and the shown price', async () => {
   const paid = await create({ mode: 'SELL', price: 40 });
   assert.equal((await order(student, paid.id, 1)).status, 400);
