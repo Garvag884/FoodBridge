@@ -145,3 +145,10 @@ Before real use it needs:
 - Rate limiting and per-account claim caps.
 - HTTPS, and ideally httpOnly cookies instead of `localStorage` tokens.
 - A food-safety and legal review for your region.
+
+## Smart matching and expiry alerts
+
+- **Recommended for you** and the **Best match** sort score each listing out of 100: distance 35, time left 30, similarity to past orders 25, enough for the usual order size 10. Non-veg food scores half for accounts that have only ever ordered veg (3+ orders). These are fixed rules, not a trained model (`modules/matching/matching.score.js`).
+- **Expiry alerts** email or WhatsApp the best-matched community accounts within 10 km when unclaimed food has 3 hours left. Each listing is alerted once. Needs notifications configured. On Vercel there is no timer, so alerts are sent when someone next uses the site.
+
+To run the tests against Postgres: `TEST_DATABASE_URL=postgresql://... npm test` (**erases that database**, so use a throwaway one).

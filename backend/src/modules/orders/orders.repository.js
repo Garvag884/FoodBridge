@@ -33,5 +33,5 @@ export const returnStock = (listingId, quantity) =>
   db.prepare('UPDATE listings SET quantity_available = quantity_available + ? WHERE id = ?').run(quantity, listingId);
 
 export const setStatus = (id, status) =>
-  db.prepare('UPDATE orders SET status = ?, completed_at = ? WHERE id = ?')
+  db.prepare("UPDATE orders SET status = ?, completed_at = ? WHERE id = ? AND status = 'RESERVED'")
     .run(status, status === 'COMPLETED' ? new Date().toISOString() : null, id);

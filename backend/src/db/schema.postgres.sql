@@ -66,3 +66,9 @@ CREATE TABLE IF NOT EXISTS impact_goals (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (user_id, month)
 );
+
+-- One row per listing that has already triggered an "expiring soon" alert.
+CREATE TABLE IF NOT EXISTS expiry_alerts (
+  listing_id BIGINT PRIMARY KEY REFERENCES listings(id) ON DELETE CASCADE,
+  sent_at    TEXT NOT NULL
+);

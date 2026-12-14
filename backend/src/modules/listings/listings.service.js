@@ -3,6 +3,7 @@ import { CATEGORIES, FOOD_KINDS, MODES, UNITS } from '../../config/constants.js'
 import { badRequest, conflict, forbidden, notFound } from '../../utils/errors.js';
 import { isoDate, number, oneOf, text } from '../../utils/validate.js';
 import { distanceKm } from '../../utils/geo.js';
+import { withMatches } from '../matching/matching.service.js';
 import * as repo from './listings.repository.js';
 import { refreshStatus } from './listings.status.js';
 
@@ -79,7 +80,9 @@ export async function browse(query, viewer) {
     veg: query.veg === 'true',
     q: query.q ? String(query.q).trim().toLowerCase() : '',
   };
-  const items = (await repo.findAvailable(filters)).map((r) => toDto(r, viewer));
+  let items = (await repo.findAvailable(filters)).map((r) => toDto(r, viewer));
+  if (viewer.role === 'COMMUNITY') items = await withMatches(items, viewer);
+  if (query.sort === 'match') items.sort((a, b) => (b.match?.score ?? 0) - (a.match?.score ?? 0));
   if (query.sort === 'distance') items.sort((a, b) => (a.distanceKm ?? 1e9) - (b.distanceKm ?? 1e9));
   if (query.sort === 'price') items.sort((a, b) => a.price - b.price);
   return items;

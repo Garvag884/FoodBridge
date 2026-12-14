@@ -12,7 +12,7 @@ let pool;
 if (postgres) {
   const { Pool, types } = await import('pg');
   types.setTypeParser(20, Number); // BIGINT IDs stay JSON-friendly within the app's safe integer range.
-  pool = new Pool({ connectionString: env.databaseUrl, ssl: env.databaseUrl.includes('localhost') ? false : { rejectUnauthorized: false }, max: 5 });
+  pool = new Pool({ connectionString: env.databaseUrl, ssl: env.databaseUrl.includes('localhost') ? false : { rejectUnauthorized: true }, max: 5 });
   await pool.query(fs.readFileSync(new URL('./schema.postgres.sql', import.meta.url), 'utf8'));
 } else {
   fs.mkdirSync(path.dirname(env.dbFile), { recursive: true });

@@ -34,7 +34,7 @@ export async function insert(providerId, data) {
 }
 
 export function update(id, data) {
-  db.prepare(`UPDATE listings SET ${COLUMNS.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`)
+  return db.prepare(`UPDATE listings SET ${COLUMNS.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`)
     .run(...COLUMNS.map((c) => data[c]), id);
 }
 

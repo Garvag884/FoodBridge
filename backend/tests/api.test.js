@@ -8,6 +8,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'foodbridge-'));
 process.env.DB_FILE = path.join(dir, 'test.db');
 process.env.JWT_SECRET = 'test-secret';
 process.env.DEMO_MODE = 'true';
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? ''; // never use a real database by accident
 process.env.NOTIFICATIONS = 'off'; // never send real messages from tests
 
 const { createApp } = await import('../src/app.js');
@@ -159,4 +160,45 @@ test('messages: pickup code reaches the buyer only; canceller is not messaged', 
   assert.ok(placed.find((m) => m.to === 'buyer').text.includes('482913'));
   assert.ok(!placed.find((m) => m.to === 'seller').text.includes('482913'));
   assert.deepEqual(buildMessages('cancelled', row, { actorId: 7, appUrl: 'http://x' }).map((m) => m.to), ['seller']);
+});
+
+test('two cancels at once return the stock only once', async () => {
+  const listing = await create({ quantity: 6 });
+  const mine = (await order(ngo, listing.id, 2)).body.order;
+  await order(student, listing.id, 2);
+  const results = await Promise.all([1, 2, 3].map(() => call('POST', `/orders/${mine.id}/cancel`, { token: ngo })));
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409, 409]);
+  assert.equal((await call('GET', `/listings/${listing.id}`, { token: ngo })).body.listing.quantityAvailable, 4);
+});
+
+test('editing a listing is saved before the response', async () => {
+  const listing = await create();
+  const res = await call('PUT', `/listings/${listing.id}`, { token: seller, body: draft({ title: 'Renamed' }) });
+  assert.equal(res.body.listing.title, 'Renamed');
+});
+
+test('matching favours closer, sooner and familiar food', async () => {
+  const { profile, score } = await import('../src/modules/matching/matching.score.js');
+  const item = { distanceKm: 1, expiresAt: hoursFromNow(3), foodKind: 'COOKED', providerId: 1, quantityAvailable: 10, kgPerUnit: 1, isVeg: true };
+  assert.ok(score(item, null).score > score({ ...item, distanceKm: 9 }, null).score);
+  assert.ok(score(item, null).score > score({ ...item, expiresAt: hoursFromNow(30) }, null).score);
+  const past = profile(Array(3).fill({ food_kind: 'COOKED', seller_id: 1, kg: 2, is_veg: 1 }));
+  assert.ok(score(item, past).score > score({ ...item, foodKind: 'RAW', providerId: 2 }, past).score);
+  assert.ok(score(item, past).score > score({ ...item, isVeg: false }, past).score);
+  const ranked = (await call('GET', '/listings?sort=match', { token: ngo })).body.listings;
+  assert.ok(ranked.every((l, i) => i === 0 || ranked[i - 1].match.score >= l.match.score));
+});
+
+test('expiry alerts go to nearby community accounts once per listing', async () => {
+  const { sendExpiryAlerts } = await import('../src/modules/notifications/expiry-alerts.js');
+  const got = [];
+  const send = async (user, message) => got.push({ role: user.role, ...message });
+  await sendExpiryAlerts(send);
+  got.length = 0;
+  await create({ title: 'Closing soon', expiresAt: hoursFromNow(2) });
+  await create({ title: 'Plenty of time', expiresAt: hoursFromNow(20) });
+  await Promise.all([sendExpiryAlerts(send), sendExpiryAlerts(send)]);
+  assert.ok(got.length > 0 && got.every((m) => m.role === 'COMMUNITY' && m.subject === 'Expiring soon: Closing soon'));
+  assert.ok(got.length <= 5);
+  assert.equal(await sendExpiryAlerts(send), 0);
 });

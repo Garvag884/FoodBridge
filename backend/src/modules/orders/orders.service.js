@@ -48,6 +48,11 @@ export async function place(body, buyer) {
   });
 }
 
+/** Only a pending order can change; a second request arriving at the same time gets 409. */
+async function close(id, status) {
+  if ((await repo.setStatus(id, status)).changes !== 1) throw conflict('This order was already updated. Refresh and check.');
+}
+
 async function pendingOrder(id) {
   const order = await repo.findById(id);
   if (!order) throw notFound('Order not found');
@@ -61,7 +66,7 @@ export async function complete(id, body, seller) {
     if (order.seller_id !== seller.id) throw forbidden();
     if (order.status !== 'RESERVED') throw conflict(`Order is already ${order.status.toLowerCase()}`);
     if (String(body.pickupCode ?? '').trim() !== order.pickup_code) throw badRequest('Pickup code does not match');
-    await repo.setStatus(id, 'COMPLETED');
+    await close(id, 'COMPLETED');
     await refreshStatus(order.listing_id);
     return toDto(await repo.findById(id), seller);
   });
@@ -73,7 +78,7 @@ export async function cancel(id, user) {
     const order = await pendingOrder(id);
     if (![order.buyer_id, order.seller_id].includes(user.id)) throw forbidden();
     if (order.status !== 'RESERVED') throw conflict(`Order is already ${order.status.toLowerCase()}`);
-    await repo.setStatus(id, 'CANCELLED');
+    await close(id, 'CANCELLED');
     await repo.returnStock(order.listing_id, order.quantity);
     await refreshStatus(order.listing_id);
     return toDto(await repo.findById(id), user);
