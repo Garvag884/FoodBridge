@@ -1,0 +1,121 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'foodbridge-'));
+process.env.DB_FILE = path.join(dir, 'test.db');
+process.env.JWT_SECRET = 'test-secret';
+process.env.DEMO_MODE = 'true';
+
+const { createApp } = await import('../src/app.js');
+const { reseed } = await import('../src/db/seed-data.js');
+const { db } = await import('../src/db/database.js');
+
+let server, base, seller, ngo, student;
+
+async function call(method, url, { token, body } = {}) {
+  const res = await fetch(base + url, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+    body: body && JSON.stringify(body),
+  });
+  return { status: res.status, body: await res.json() };
+}
+const demo = async (account) => (await call('POST', '/auth/demo', { body: { account } })).body.token;
+const hoursFromNow = (h) => new Date(Date.now() + h * 3600_000).toISOString();
+const draft = (over = {}) => ({
+  title: 'Test idli', category: 'FRESH_SURPLUS', foodKind: 'COOKED', isVeg: true, mode: 'DONATE', unit: 'servings',
+  kgPerUnit: 0.3, mealsPerUnit: 1, quantity: 10, preparedAt: hoursFromNow(-1), expiresAt: hoursFromNow(5),
+  safetyConfirmed: true, ...over,
+});
+const create = async (over) => (await call('POST', '/listings', { token: seller, body: draft(over) })).body.listing;
+const order = (token, listingId, quantity, extra = {}) =>
+  call('POST', '/orders', { token, body: { listingId, quantity, action: 'CLAIM', ...extra } });
+
+before(async () => {
+  reseed();
+  server = createApp().listen(0);
+  base = `http://localhost:${server.address().port}/api`;
+  [seller, ngo, student] = await Promise.all(['restaurant', 'ngo', 'individual'].map(demo));
+});
+after(() => { server.close(); db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+test('register and login; new accounts are unverified', async () => {
+  const account = {
+    role: 'COMMUNITY', subtype: 'SHELTER', orgName: 'New Shelter', contactName: 'A', email: 'new@x.test',
+    password: 'password123', phone: '9999999999', address: '1 Road', area: 'Domlur', verified: true,
+  };
+  const created = await call('POST', '/auth/register', { body: account });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.user.verified, false);
+  assert.equal((await call('POST', '/auth/register', { body: account })).status, 409);
+  assert.equal((await call('POST', '/auth/login', { body: { email: 'new@x.test', password: 'password123' } })).status, 200);
+  assert.equal((await call('POST', '/auth/login', { body: { email: 'new@x.test', password: 'wrong-pass' } })).status, 401);
+});
+
+test('roles are enforced', async () => {
+  assert.equal((await call('POST', '/listings', { token: ngo, body: draft() })).status, 403);
+  assert.equal((await order(seller, 1, 1)).status, 403);
+  assert.equal((await call('GET', '/listings')).status, 401);
+});
+
+test('stock cannot be oversold by concurrent claims', async () => {
+  const listing = await create({ quantity: 5 });
+  const results = await Promise.all(Array.from({ length: 8 }, () => order(ngo, listing.id, 1)));
+  assert.equal(results.filter((r) => r.status === 201).length, 5);
+  assert.equal(results.filter((r) => r.status === 409).length, 3);
+  const after = (await call('GET', `/listings/${listing.id}`, { token: ngo })).body.listing;
+  assert.equal(after.quantityAvailable, 0);
+  assert.equal(after.status, 'RESERVED');
+});
+
+test('pickup needs the buyer code; impact and status update', async () => {
+  const before = (await call('GET', '/impact/platform')).body.impact;
+  const listing = await create({ quantity: 2 });
+  const placed = (await order(ngo, listing.id, 2)).body.order;
+  const incoming = (await call('GET', '/orders/incoming', { token: seller })).body.orders;
+  assert.equal(incoming.find((o) => o.id === placed.id).pickupCode, undefined);
+  const wrong = await call('POST', `/orders/${placed.id}/complete`, { token: seller, body: { pickupCode: '000000' } });
+  assert.equal(wrong.status, 400);
+  const ok = await call('POST', `/orders/${placed.id}/complete`, { token: seller, body: { pickupCode: placed.pickupCode } });
+  assert.equal(ok.body.order.status, 'COMPLETED');
+  assert.equal((await call('GET', `/listings/${listing.id}`, { token: ngo })).body.listing.status, 'COMPLETED');
+  const now = (await call('GET', '/impact/platform')).body.impact;
+  assert.equal(now.completedPickups, before.completedPickups + 1);
+  assert.ok(Math.abs(now.redistributedKg - before.redistributedKg - 0.6) < 0.11);
+});
+
+test('buy/claim must match the listing mode and the shown price', async () => {
+  const paid = await create({ mode: 'SELL', price: 40 });
+  assert.equal((await order(student, paid.id, 1)).status, 400);
+  assert.equal((await order(student, paid.id, 1, { action: 'BUY', expectedUnitPrice: 30 })).status, 409);
+  const ok = await order(student, paid.id, 2, { action: 'BUY', expectedUnitPrice: 40 });
+  assert.equal(ok.body.order.amount, 80);
+});
+
+test('cancel returns stock; expiry closes listing and reservation', async () => {
+  const listing = await create({ quantity: 4 });
+  const first = (await order(ngo, listing.id, 4)).body.order;
+  await call('POST', `/orders/${first.id}/cancel`, { token: ngo });
+  const second = (await order(ngo, listing.id, 1)).body.order;
+  assert.ok(second.id);
+  db.prepare('UPDATE listings SET expires_at = ? WHERE id = ?').run(hoursFromNow(-1), listing.id);
+  const mine = (await call('GET', '/orders/mine', { token: ngo })).body.orders;
+  assert.equal(mine.find((o) => o.id === second.id).status, 'EXPIRED');
+  assert.equal((await order(ngo, listing.id, 1)).status, 409);
+});
+
+test('listing validation, filtering and ownership', async () => {
+  const bad = (over) => call('POST', '/listings', { token: seller, body: draft(over) });
+  assert.equal((await bad({ expiresAt: hoursFromNow(-1) })).status, 400);
+  assert.equal((await bad({ expiresAt: hoursFromNow(40) })).status, 400);
+  assert.equal((await bad({ safetyConfirmed: false })).status, 400);
+  const old = (await call('GET', '/listings?category=OLD_BATCH', { token: ngo })).body.listings;
+  assert.ok(old.length && old.every((l) => l.category === 'OLD_BATCH'));
+  const hostel = await demo('hostel');
+  const listing = await create();
+  assert.equal((await call('DELETE', `/listings/${listing.id}`, { token: hostel })).status, 403);
+  assert.equal((await call('DELETE', `/listings/${listing.id}`, { token: seller })).body.result, 'deleted');
+});

@@ -1,0 +1,16 @@
+{
+  "name": "foodbridge",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": ["backend", "frontend"],
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "setup": "npm install && npm run seed",
+    "seed": "npm run seed -w backend",
+    "dev": "concurrently -k -n api,web -c green,cyan \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "build": "npm run build -w frontend",
+    "start": "npm run start -w backend",
+    "test": "npm test -w backend"
+  },
+  "devDependencies": { "concurrently": "^9.1.0" }
+}
